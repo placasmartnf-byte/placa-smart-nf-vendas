@@ -12,7 +12,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useIsAdmin, useProducts, useSettings } from "@/hooks/use-team";
+import { useIsAdmin, useProducts, useSettings, useUserId } from "@/hooks/use-team";
+import type { Tables, TablesUpdate } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 import { SEGMENTS, formatDate } from "@/lib/domain";
 
@@ -43,7 +44,8 @@ function Automations() {
   const products = useProducts();
   const isAdmin = useIsAdmin();
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<NonNullable<typeof settings.data> | null>(null);
+  const userId = useUserId();
+  const [form, setForm] = useState<Tables<"settings"> | null>(null);
 
   useEffect(() => {
     if (settings.data && form === null) setForm(settings.data);
@@ -72,16 +74,12 @@ function Automations() {
   });
 
   const save = useMutation({
-    mutationFn: async (input: { patch: Partial<NonNullable<typeof form>>; action: string }) => {
+    mutationFn: async (input: { patch: TablesUpdate<"settings">; action: string }) => {
       const { id: _id, updated_at: _u, ...rest } = input.patch;
       const { error } = await supabase.from("settings").update(rest).eq("id", true);
       if (error) throw new Error(error.message);
-      const { data: session } = await supabase.rpc("is_member");
-      if (session) {
-        const { lovable } = await import("@/integrations/lovable-client");
-        const s = await lovable.auth.getSession();
-        const userId = s.data?.user.id;
-        if (userId) await supabase.from("audit_logs").insert({ user_id: userId, action: input.action, entity: "settings", entity_id: "geral" });
+      if (userId) {
+        await supabase.from("audit_logs").insert({ user_id: userId, action: input.action, entity: "settings", entity_id: "geral" });
       }
     },
     onSuccess: async () => {
