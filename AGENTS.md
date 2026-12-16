@@ -28,3 +28,13 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- UI copy is Brazilian Portuguese; money is stored in cents and formatted with `formatBRL`. Why: one currency path avoids rounding bugs.
+- Team data is read/written from the browser through the generated Cloud client under RLS (`is_member()` / `has_role()`); server functions (`src/lib/*.functions.ts` + `*.server.ts`) exist only for Google Places and AI calls. Why: keys stay server-side, CRUD stays simple.
+- Access = a row in `public.user_roles` (admin | vendedor). Signed-in users without a role see a waiting screen; admins grant roles in Configurações. Why: sign-in alone must not expose data.
+- Every lead stage change goes through `changeStage` / `useStageChange`. Why: a concluded sale must always record its value.
+- WhatsApp contact rules (opt-out list, minimum days between contacts, approval before opening) live in `src/lib/domain.ts` (`contactBlockReason`, `ensureCompliantMessage`) and are covered by `src/test/domain.test.ts`. Why: compliance rules must not be reimplemented per screen.
+- AI calls go through `src/lib/ai.server.ts` (streamed Responses on the gateway default chat model). Company data comes only from the Google Places gateway; never seed or fabricate companies.
+- When automations are paused (`settings.automations_paused`), search, AI qualification and message generation refuse on the server.
