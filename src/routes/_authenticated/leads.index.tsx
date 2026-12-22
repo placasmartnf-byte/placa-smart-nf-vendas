@@ -137,7 +137,7 @@ function LeadsPage() {
       }
     }
     setProgress(null);
-    if (done > 0) toast.success(`${done} lead(s) analisado(s) pela IA.`);
+    if (done > 0) toast.success(`${done} lead(s) analisado(s).`);
     setSelected(new Set());
     await refresh();
   };
@@ -244,7 +244,7 @@ function LeadsPage() {
     <>
       <PageHeader
         title="Leads"
-        description="Todas as empresas encontradas, com análise da IA e situação da negociação."
+        description="Todas as empresas encontradas, com análise e situação da negociação."
         actions={
           <Button variant="outline" onClick={() => void exportCsv()} disabled={exporting}>
             <Download /> {exporting ? "Exportando…" : "Exportar relatório (CSV)"}
@@ -278,7 +278,7 @@ function LeadsPage() {
 
       <div className="my-4 flex flex-wrap items-center gap-2">
         <Button disabled={selected.size === 0 || progress !== null} onClick={() => void analyze()}>
-          <Sparkles /> {progress ?? `Analisar com IA (${selected.size})`}
+          <Sparkles /> {progress ?? `Analisar leads (${selected.size})`}
         </Button>
         <Button variant="outline" disabled={selected.size === 0} onClick={() => setListDialog(true)}>
           <ListPlus /> Adicionar à lista

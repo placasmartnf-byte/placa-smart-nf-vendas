@@ -535,6 +535,7 @@ export type Database = {
           sender_name: string
           sender_person: string
           updated_at: string
+          use_ai: boolean
         }
         ComputedFields: never
         Insert: {
@@ -554,6 +555,7 @@ export type Database = {
           sender_name?: string
           sender_person?: string
           updated_at?: string
+          use_ai?: boolean
         }
         Update: {
           automations_paused?: boolean
@@ -572,6 +574,7 @@ export type Database = {
           sender_name?: string
           sender_person?: string
           updated_at?: string
+          use_ai?: boolean
         }
         Relationships: []
       }

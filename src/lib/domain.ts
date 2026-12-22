@@ -149,3 +149,151 @@ export function toCsv(rows: Array<Record<string, string | number | null | undefi
     "\r\n",
   );
 }
+
+/* ---------- Análise e mensagem sem IA (regras fixas, sem custo) ---------- */
+
+export interface CompanyFacts {
+  name: string;
+  segment: string;
+  city: string | null;
+  phone: string | null;
+  website: string | null;
+  instagram: string | null;
+  rating: number | null;
+  reviews_count: number | null;
+}
+
+export interface CatalogItem {
+  slug: string;
+  name: string;
+  kind: string;
+  benefits: string[];
+}
+
+export interface Qualification {
+  score: number;
+  potential: "alto" | "medio" | "baixo";
+  recommended_products: string[];
+  justification: string;
+  sales_argument: string;
+  next_action: string;
+}
+
+interface SegmentProfile {
+  base: number;
+  topics: string[];
+  kind: "plaquinha" | "cartao";
+  reason: string;
+}
+
+const COUNTER = "Segmento com atendimento presencial ao público, onde uma plaquinha no balcão ou na mesa costuma ser útil.";
+const VISITS = "Segmento que recebe clientes no local, com boa chance de uso dos produtos.";
+const OFFICE = "Segmento com menos atendimento de balcão; os cartões costumam fazer mais sentido.";
+const DEFAULT_PROFILE: SegmentProfile = {
+  base: 28,
+  topics: ["google", "whatsapp", "instagram"],
+  kind: "plaquinha",
+  reason: "Segmento fora da lista padrão; a aderência é uma hipótese.",
+};
+
+const SEGMENT_PROFILES: Record<string, SegmentProfile> = {
+  Restaurantes: { base: 40, topics: ["cardapio", "google", "pix"], kind: "plaquinha", reason: COUNTER },
+  Pizzarias: { base: 40, topics: ["cardapio", "google", "pix"], kind: "plaquinha", reason: COUNTER },
+  Bares: { base: 40, topics: ["cardapio", "pix", "google"], kind: "plaquinha", reason: COUNTER },
+  Cafeterias: { base: 40, topics: ["cardapio", "wifi", "google"], kind: "plaquinha", reason: COUNTER },
+  Padarias: { base: 40, topics: ["pix", "google", "cardapio"], kind: "plaquinha", reason: COUNTER },
+  Hotéis: { base: 40, topics: ["google", "wifi", "instagram"], kind: "plaquinha", reason: COUNTER },
+  Pousadas: { base: 40, topics: ["google", "wifi", "instagram"], kind: "plaquinha", reason: COUNTER },
+  "Salões de beleza": { base: 40, topics: ["google", "instagram", "pix"], kind: "plaquinha", reason: COUNTER },
+  Barbearias: { base: 40, topics: ["google", "instagram", "pix"], kind: "plaquinha", reason: COUNTER },
+  Clínicas: { base: 32, topics: ["google", "whatsapp", "wifi"], kind: "plaquinha", reason: VISITS },
+  Consultórios: { base: 32, topics: ["google", "whatsapp", "wifi"], kind: "plaquinha", reason: VISITS },
+  Academias: { base: 32, topics: ["instagram", "google", "wifi"], kind: "plaquinha", reason: VISITS },
+  Lojas: { base: 32, topics: ["google", "instagram", "pix"], kind: "plaquinha", reason: VISITS },
+  "Pet shops": { base: 32, topics: ["google", "instagram", "pix"], kind: "plaquinha", reason: VISITS },
+  Imobiliárias: { base: 22, topics: ["whatsapp", "google", "instagram"], kind: "cartao", reason: OFFICE },
+  Escritórios: { base: 22, topics: ["whatsapp", "google"], kind: "cartao", reason: OFFICE },
+};
+
+/**
+ * Pontuação de 0 a 100 por regras fixas: segmento (até 40), telefone válido para WhatsApp (25),
+ * Instagram (10), site (5), ter avaliações (10) e ter 50 ou mais avaliações (10; menos que isso, 5).
+ */
+export function qualifyByRules(
+  company: CompanyFacts,
+  products: readonly CatalogItem[],
+  priorityProducts: readonly string[],
+): Qualification {
+  const profile = SEGMENT_PROFILES[company.segment] ?? DEFAULT_PROFILE;
+  const hasPhone = normalizePhoneBR(company.phone) !== null;
+  const reviews = company.reviews_count ?? 0;
+
+  let score = profile.base;
+  if (hasPhone) score += 25;
+  if (company.instagram) score += 10;
+  if (company.website) score += 5;
+  if (company.rating != null) score += 10;
+  if (reviews >= 50) score += 10;
+  else if (reviews > 0) score += 5;
+  score = Math.min(100, score);
+
+  const matched = profile.topics
+    .map(
+      (topic) =>
+        products.find((p) => p.slug === `${profile.kind}-${topic}`) ??
+        products.find((p) => p.slug.endsWith(`-${topic}`)),
+    )
+    .filter((p): p is CatalogItem => p !== undefined);
+  const recommended = [
+    ...matched.filter((p) => priorityProducts.includes(p.slug)),
+    ...matched.filter((p) => !priorityProducts.includes(p.slug)),
+  ];
+  const first = recommended[0];
+
+  const facts = [
+    profile.reason,
+    hasPhone
+      ? "Tem telefone público que pode receber WhatsApp."
+      : "Não há telefone válido para WhatsApp nos dados coletados.",
+    company.instagram ? "Informa Instagram." : null,
+    company.website ? "Informa site." : null,
+    company.rating != null
+      ? `Tem avaliações públicas registradas (nota ${company.rating}, ${reviews} avaliações).`
+      : "Não há avaliações nos dados coletados.",
+    "Pontuação calculada por regras fixas a partir desses dados públicos.",
+  ];
+
+  return {
+    score,
+    potential: score >= 70 ? "alto" : score >= 45 ? "medio" : "baixo",
+    recommended_products: recommended.map((p) => p.slug),
+    justification: facts.filter(Boolean).join(" "),
+    sales_argument: first
+      ? `Comece pela ${first.name}.${first.benefits[0] ? ` Benefício a destacar: ${first.benefits[0].replace(/\.$/, "")}.` : ""}`
+      : "Apresente o produto do catálogo que mais combina com a rotina da empresa.",
+    next_action: hasPhone
+      ? "Gerar a mensagem de WhatsApp, revisar e aprovar antes do contato."
+      : "Procurar um telefone de contato da empresa antes de abordar.",
+  };
+}
+
+/** Primeira mensagem de WhatsApp a partir de um modelo fixo, sem IA. */
+export function templateMessage(input: {
+  company: Pick<CompanyFacts, "name" | "city">;
+  product: Pick<CatalogItem, "name" | "benefits"> | null;
+  senderPerson: string;
+  senderName: string;
+}): string {
+  const { company, product } = input;
+  const place = company.city ? ` em ${company.city}` : "";
+  const benefit = product?.benefits[0]?.replace(/\.$/, "");
+  const offer = product
+    ? `acredito que a ${product.name} pode ser útil para vocês.${benefit ? ` ${benefit}.` : ""}`
+    : "acredito que nossas plaquinhas e cartões inteligentes podem ser úteis para vocês.";
+  return [
+    `Olá! Aqui é ${input.senderPerson}, da ${input.senderName}.`,
+    `Conheci a ${company.name}${place} e ${offer}`,
+    "Funciona por aproximação (NFC) ou QR Code, sem aplicativo, e já vai personalizada e configurada.",
+    "Posso te mostrar como funciona?",
+  ].join("\n\n");
+}

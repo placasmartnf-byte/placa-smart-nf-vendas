@@ -1,0 +1,1 @@
+ALTER TABLE public.settings ADD COLUMN use_ai boolean NOT NULL DEFAULT false;

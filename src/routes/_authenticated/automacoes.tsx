@@ -25,7 +25,8 @@ export const Route = createFileRoute("/_authenticated/automacoes")({
 const ACTION_LABEL: Record<string, string> = {
   busca_empresas: "Busca de empresas",
   qualificacao_ia: "Análise de lead pela IA",
-  mensagem_gerada: "Mensagem gerada pela IA",
+  analise_lead: "Análise de lead",
+  mensagem_gerada: "Mensagem gerada",
   mensagem_aprovada: "Mensagem aprovada",
   contato_registrado: "Contato registrado",
   mudanca_etapa: "Mudança de etapa",
@@ -55,7 +56,7 @@ function Automations() {
     queryKey: ["usage"],
     queryFn: async () => {
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-      const { data, error } = await supabase.from("api_usage").select("count").eq("day", today).eq("service", "google_places").maybeSingle();
+      const { data, error } = await supabase.from("api_usage").select("count").eq("day", today).eq("service", "osm_search").maybeSingle();
       if (error) throw new Error(error.message);
       return data?.count ?? 0;
     },
@@ -99,7 +100,7 @@ function Automations() {
     <>
       <PageHeader
         title="Automações"
-        description="Regras e limites da busca de empresas, da IA e dos contatos."
+        description="Regras e limites da busca de empresas, da análise e dos contatos."
         actions={
           isAdmin ? (
             <Button
@@ -121,7 +122,7 @@ function Automations() {
       {paused ? (
         <Alert variant="destructive" className="mb-4">
           <AlertDescription>
-            Automações pausadas: a busca de empresas, a análise da IA e a geração de mensagens estão bloqueadas.
+            Automações pausadas: a busca de empresas, a análise de leads e a geração de mensagens estão bloqueadas.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -156,10 +157,10 @@ function Automations() {
                 <Input id="a-radius" type="number" min={1} max={50} value={form.default_radius_km} onChange={(e) => set("default_radius_km", Number(e.target.value))} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="a-limit">Limite diário de consultas ao Google</Label>
+                <Label htmlFor="a-limit">Limite diário de buscas</Label>
                 <Input id="a-limit" type="number" min={0} max={500} value={form.daily_search_limit} onChange={(e) => set("daily_search_limit", Number(e.target.value))} />
                 <p className="text-xs text-muted-foreground">
-                  Usadas hoje: {usage.data ?? "…"} de {settings.data.daily_search_limit}. Cada consulta traz até 20 empresas.
+                  Usadas hoje: {usage.data ?? "…"} de {settings.data.daily_search_limit}. A busca é gratuita; o limite evita sobrecarregar o serviço.
                 </p>
               </div>
               <div className="sm:col-span-2">
@@ -204,6 +205,16 @@ function Automations() {
               <div className="space-y-1.5">
                 <Label htmlFor="a-person">Responsável pelo atendimento</Label>
                 <Input id="a-person" value={form.sender_person} onChange={(e) => set("sender_person", e.target.value)} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <Checkbox checked={form.use_ai} onCheckedChange={(v) => set("use_ai", v === true)} />
+                  Usar inteligência artificial (consome créditos)
+                </label>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Desligada, a análise dos leads e as mensagens usam regras e modelos fixos, sem custo, e o consultor
+                  da tela Prospecção IA fica indisponível.
+                </p>
               </div>
               <div className="sm:col-span-2">
                 <p className="mb-2 text-sm font-medium">Produtos prioritários</p>

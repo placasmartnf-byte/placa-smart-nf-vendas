@@ -284,9 +284,9 @@ function LeadDetail() {
 
         <Card className="shadow-card">
           <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
-            <CardTitle className="text-base">Análise da IA</CardTitle>
+            <CardTitle className="text-base">Análise do lead</CardTitle>
             <Button size="sm" disabled={analyze.isPending} onClick={() => analyze.mutate()}>
-              <Sparkles /> {analyze.isPending ? "Analisando…" : l.analyzed_at ? "Refazer análise" : "Analisar com IA"}
+              <Sparkles /> {analyze.isPending ? "Analisando…" : l.analyzed_at ? "Refazer análise" : "Analisar lead"}
             </Button>
           </CardHeader>
           <CardContent>
@@ -323,7 +323,7 @@ function LeadDetail() {
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Este lead ainda não foi analisado. A IA dá uma pontuação de 0 a 100 e recomenda os produtos mais adequados.
+                Este lead ainda não foi analisado. A análise dá uma pontuação de 0 a 100 e recomenda os produtos mais adequados.
               </p>
             )}
           </CardContent>
@@ -468,7 +468,7 @@ function LeadDetail() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ANY}>Recomendados pela IA</SelectItem>
+                  <SelectItem value={ANY}>Recomendados na análise</SelectItem>
                   {(products.data ?? []).filter((p) => p.active).map((p) => (
                     <SelectItem key={p.slug} value={p.slug}>
                       {p.name}

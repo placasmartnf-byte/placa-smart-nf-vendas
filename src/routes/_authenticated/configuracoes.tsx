@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { LoadingRows, PageHeader, QueryError } from "@/components/app/ui-bits";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useIsAdmin, useUserId } from "@/hooks/use-team";
+import { useIsAdmin, useSettings, useUserId } from "@/hooks/use-team";
 import { supabase } from "@/integrations/supabase/client";
 import { integrationStatus } from "@/lib/prospecting.functions";
 
@@ -27,6 +27,8 @@ function SettingsPage() {
   const userId = useUserId();
   const queryClient = useQueryClient();
   const getStatus = useServerFn(integrationStatus);
+  const settings = useSettings();
+  const aiOn = settings.data?.use_ai ?? false;
 
   const status = useQuery({ queryKey: ["integrations"], queryFn: () => getStatus() });
   const team = useQuery({
@@ -62,14 +64,22 @@ function SettingsPage() {
   });
 
   const integrations = [
-    { name: "Google Places e Google Maps", ok: status.data?.googleMaps, detail: "Busca de empresas por cidade, raio e segmento." },
-    { name: "Inteligência artificial", ok: status.data?.ai, detail: "Qualificação de leads, mensagens e consultor comercial." },
+    { name: "OpenStreetMap", ok: true, state: "ativo", detail: "Busca gratuita de empresas por cidade, raio e segmento." },
+    {
+      name: "Inteligência artificial",
+      ok: aiOn && status.data?.ai,
+      state: aiOn ? (status.data?.ai ? "ativa" : "não configurada") : "desligada",
+      detail: aiOn
+        ? "Análise de leads, mensagens e consultor comercial. Consome créditos."
+        : "A análise de leads e as mensagens usam regras fixas, sem custo. Pode ser ligada em Automações.",
+    },
     {
       name: "WhatsApp Business (envio automático)",
       ok: status.data?.whatsappCloud,
+      state: status.data?.whatsappCloud ? "ativo" : "não configurado",
       detail: "Não configurado. As mensagens são enviadas uma a uma pelo WhatsApp de quem atende, depois da aprovação.",
     },
-    { name: "Envio de e-mails", ok: false, detail: "Não configurado." },
+    { name: "Envio de e-mails", ok: false, state: "não configurado", detail: "Não configurado." },
   ];
 
   return (
@@ -93,7 +103,7 @@ function SettingsPage() {
                     {i.ok ? <CheckCircle2 className="size-5 shrink-0 text-success" /> : <CircleAlert className="size-5 shrink-0 text-muted-foreground" />}
                     <div>
                       <p className="font-medium">
-                        {i.name} — {i.ok ? "ativo" : "não configurado"}
+                        {i.name} — {i.state}
                       </p>
                       <p className="text-muted-foreground">{i.detail}</p>
                     </div>
@@ -154,11 +164,11 @@ function SettingsPage() {
           </CardHeader>
           <CardContent>
             <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
-              <li>As empresas vêm apenas de dados públicos comerciais do Google (Places API). Não há raspagem de sites nem coleta de dados privados.</li>
+              <li>As empresas vêm apenas de dados públicos comerciais do OpenStreetMap (as mais antigas vieram do Google). Não há raspagem de sites nem coleta de dados privados.</li>
               <li>Cada empresa guarda a fonte, a finalidade, a base legal e a data de coleta e de atualização.</li>
               <li>Pedidos para não receber contatos ou para exclusão ficam na lista de bloqueio, na tela WhatsApp, e travam novos contatos.</li>
               <li>Buscas, análises, aprovações e contatos ficam no registro de atividades, em Automações.</li>
-              <li>O Instagram só aparece quando a própria empresa o informa como site no Google.</li>
+              <li>O Instagram só aparece quando consta nos dados públicos da empresa.</li>
             </ul>
           </CardContent>
         </Card>

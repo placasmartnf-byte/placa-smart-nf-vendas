@@ -39,8 +39,8 @@ export const Route = createFileRoute("/")({
 });
 
 const FEATURES = [
-  { icon: Building2, title: "Encontre empresas", text: "Busca por cidade, raio e segmento com dados públicos do Google." },
-  { icon: Bot, title: "Qualifique com IA", text: "Pontuação de 0 a 100 e produtos recomendados para cada empresa." },
+  { icon: Building2, title: "Encontre empresas", text: "Busca por cidade, raio e segmento com dados públicos do OpenStreetMap." },
+  { icon: Bot, title: "Qualifique os leads", text: "Pontuação de 0 a 100 e produtos recomendados para cada empresa." },
   { icon: MessageCircle, title: "Aborde pelo WhatsApp", text: "Mensagens personalizadas, aprovadas antes de cada contato." },
   { icon: KanbanSquare, title: "Acompanhe as vendas", text: "CRM em quadro, do primeiro contato à venda concluída." },
 ];

@@ -8,8 +8,11 @@ import {
   ensureCompliantMessage,
   formatBRL,
   normalizePhoneBR,
+  qualifyByRules,
+  templateMessage,
+  type Qualification,
 } from "./domain";
-import { IntegrationError, geocodeCity, searchPlaces } from "./places.server";
+import { IntegrationError, geocodeCity, searchPlaces } from "./osm.server";
 
 type Db = SupabaseClient<Database>;
 
@@ -63,8 +66,9 @@ export async function runCompanySearch(db: Db, userId: string, input: SearchInpu
     if (!center) return fail(`Não encontramos a cidade "${place}". Confira o nome e tente de novo.`);
 
     const { places, limited } = await searchPlaces({
-      textQuery: `${input.segment} em ${place}`,
+      segment: input.segment,
       center,
+      fallback: { city: input.city, state: input.state, country: input.country },
       radiusKm: input.radiusKm,
       quantity: input.quantity,
       beforeRequest: async () => {
@@ -73,10 +77,10 @@ export async function runCompanySearch(db: Db, userId: string, input: SearchInpu
           .from("api_usage")
           .select("count")
           .eq("day", today)
-          .eq("service", "google_places")
+          .eq("service", "osm_search")
           .maybeSingle();
         if ((usage?.count ?? 0) >= settings.daily_search_limit) return false;
-        const { error } = await db.rpc("bump_api_usage", { _service: "google_places" });
+        const { error } = await db.rpc("bump_api_usage", { _service: "osm_search" });
         if (error) throw new Error("Não foi possível registrar o uso da busca.");
         return true;
       },
@@ -84,7 +88,7 @@ export async function runCompanySearch(db: Db, userId: string, input: SearchInpu
 
     if (places.length === 0) {
       if (limited) {
-        return fail(`O limite diário de ${settings.daily_search_limit} consultas ao Google foi atingido. Ele pode ser ajustado em Automações.`);
+        return fail(`O limite diário de ${settings.daily_search_limit} buscas foi atingido. Ele pode ser ajustado em Automações.`);
       }
       return { ok: true, data: { found: 0, added: 0, updated: 0, limited } };
     }
@@ -104,7 +108,7 @@ export async function runCompanySearch(db: Db, userId: string, input: SearchInpu
     if (fresh.length > 0) {
       const { data: inserted, error } = await db
         .from("companies")
-        .insert(fresh.map((p) => ({ ...p, segment: input.segment, created_by: userId, collected_at: now, updated_at: now })))
+        .insert(fresh.map((p) => ({ ...p, source: "OpenStreetMap", segment: input.segment, created_by: userId, collected_at: now, updated_at: now })))
         .select("id");
       if (error) throw new Error(error.message);
       const { error: leadError } = await db
@@ -173,15 +177,6 @@ function companyText(company: LeadContext["company"]): string {
 const COMPANY_FACTS = `Você trabalha para a PlacaSmartNF, de Nova Friburgo (RJ), que vende plaquinhas e cartões inteligentes com NFC e QR Code. Personalização e configuração estão incluídas no valor. Pagamento por Pix, cartão ou parcelamento. Atende Nova Friburgo e região, com entrega combinada com o cliente. O QR Code funciona em qualquer celular com câmera e o NFC na maioria dos smartphones atuais; não precisa de aplicativo nem de bateria.
 Regras: use apenas os produtos e preços do catálogo abaixo. Nunca invente descontos, prazos, garantias ou condições. Nunca afirme que a empresa tem um problema: você só conhece os dados públicos listados; fale em oportunidades e hipóteses ("pode ajudar a", "costuma facilitar"). Escreva em português do Brasil.`;
 
-interface Qualification {
-  score: number;
-  potential: "alto" | "medio" | "baixo";
-  recommended_products: string[];
-  justification: string;
-  sales_argument: string;
-  next_action: string;
-}
-
 function parseQualification(raw: unknown, validSlugs: Set<string>): Qualification | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
@@ -203,13 +198,15 @@ function parseQualification(raw: unknown, validSlugs: Set<string>): Qualificatio
 
 export async function runQualification(db: Db, userId: string, leadId: string): Promise<ActionResult<{ score: number }>> {
   const settings = await loadSettings(db);
-  if (settings.automations_paused) return fail("As automações estão pausadas. Reative-as em Automações para usar a IA.");
+  if (settings.automations_paused) return fail("As automações estão pausadas. Reative-as em Automações para continuar.");
   const ctx = await loadLeadContext(db, leadId);
   if (!ctx) return fail("Lead não encontrado.");
 
   let raw: unknown;
   try {
-    raw = await aiJson(
+    raw = !settings.use_ai
+      ? qualifyByRules(ctx.company, ctx.products, settings.priority_products)
+      : await aiJson(
       `${COMPANY_FACTS}\n\nCatálogo:\n${catalogText(ctx.products)}\n\nProdutos prioritários da empresa: ${settings.priority_products.join(", ") || "nenhum definido"}.\n\nAvalie a aderência da empresa aos produtos. A pontuação vai de 0 a 100 e reflete o quanto o tipo de negócio e os dados públicos indicam que os produtos fazem sentido (atendimento presencial ao público, presença no Google, redes sociais, telefone disponível para contato). Na justificativa, cite apenas os dados fornecidos e deixe claro o que é hipótese. Recomende de 1 a 4 produtos usando os identificadores do catálogo.`,
       companyText(ctx.company),
       "lead_qualification",
@@ -228,11 +225,11 @@ export async function runQualification(db: Db, userId: string, leadId: string): 
       },
     );
   } catch (error) {
-    return fail(error instanceof Error ? error.message : "A IA não respondeu.");
+    return fail(error instanceof Error ? error.message : "A análise falhou.");
   }
 
   const q = parseQualification(raw, new Set(ctx.products.map((p) => p.slug)));
-  if (!q) return fail("A IA devolveu uma análise incompleta. Tente novamente.");
+  if (!q) return fail("A análise ficou incompleta. Tente novamente.");
 
   const value = ctx.products
     .filter((p) => q.recommended_products.includes(p.slug))
@@ -248,7 +245,7 @@ export async function runQualification(db: Db, userId: string, leadId: string): 
     })
     .eq("id", leadId);
   if (error) return fail("Não foi possível salvar a análise.");
-  await audit(db, userId, "qualificacao_ia", "leads", leadId, { pontuacao: q.score });
+  await audit(db, userId, settings.use_ai ? "qualificacao_ia" : "analise_lead", "leads", leadId, { pontuacao: q.score });
   return { ok: true, data: { score: q.score } };
 }
 
@@ -259,7 +256,7 @@ export async function runMessageGeneration(
   productSlug: string | null,
 ): Promise<ActionResult<{ messageId: string }>> {
   const settings = await loadSettings(db);
-  if (settings.automations_paused) return fail("As automações estão pausadas. Reative-as em Automações para usar a IA.");
+  if (settings.automations_paused) return fail("As automações estão pausadas. Reative-as em Automações para continuar.");
   const ctx = await loadLeadContext(db, leadId);
   if (!ctx) return fail("Lead não encontrado.");
 
@@ -273,7 +270,15 @@ export async function runMessageGeneration(
   const focus = ctx.products.filter((p) => slugs.includes(p.slug));
   let body: string;
   try {
-    body = await aiText(
+    const ruleSlug = qualifyByRules(ctx.company, ctx.products, settings.priority_products).recommended_products[0];
+    body = !settings.use_ai
+      ? templateMessage({
+          company: ctx.company,
+          product: focus[0] ?? ctx.products.find((p) => p.slug === ruleSlug) ?? null,
+          senderPerson: settings.sender_person,
+          senderName: settings.sender_name,
+        })
+      : await aiText(
       `${COMPANY_FACTS}\n\nCatálogo:\n${catalogText(ctx.products)}\n\nEscreva a primeira mensagem de WhatsApp para esta empresa, em nome de ${settings.sender_person}, da ${settings.sender_name}. Requisitos: identifique o remetente logo no início; tom cordial e direto; no máximo 90 palavras; adapte ao segmento; apresente ${focus.length > 0 ? focus.map((p) => p.name).join(" e ") : "o produto mais adequado do catálogo"} e um benefício concreto; termine com uma pergunta simples que convide à resposta. Não cite preço, a menos que ajude. Não use emojis em excesso (no máximo um). Devolva apenas o texto da mensagem, sem aspas e sem a frase de descadastro (ela é adicionada depois).`,
       `${companyText(ctx.company)}\n\nArgumento sugerido na análise: ${ctx.lead.sales_argument ?? "nenhum"}`,
     );
@@ -300,6 +305,10 @@ export async function runMessageGeneration(
 }
 
 export async function runConsultant(db: Db, leadId: string | null, turns: ChatTurn[]): Promise<ActionResult<{ reply: string }>> {
+  const settings = await loadSettings(db);
+  if (!settings.use_ai) {
+    return fail("A inteligência artificial está desligada para não gastar créditos. Um administrador pode ligá-la em Automações.");
+  }
   const { data: products, error } = await db
     .from("products")
     .select("slug, name, kind, price_cents, description, benefits")

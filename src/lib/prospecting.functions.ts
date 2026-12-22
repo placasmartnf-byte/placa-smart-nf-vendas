@@ -58,7 +58,6 @@ export const askConsultant = createServerFn({ method: "POST" })
 export const integrationStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(() => ({
-    googleMaps: Boolean(process.env["GOOGLE_MAPS_API_KEY"] && process.env["LOVABLE_API_KEY"]),
     ai: Boolean(process.env["LOVABLE_API_KEY"]),
     whatsappCloud: Boolean(process.env["WHATSAPP_CLOUD_TOKEN"]),
   }));

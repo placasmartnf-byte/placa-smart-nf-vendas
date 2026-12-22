@@ -56,3 +56,57 @@ describe("dados das empresas", () => {
     expect(instagramFromWebsite("https://exemplo.com.br")).toBeNull();
   });
 });
+
+import { qualifyByRules, templateMessage } from "@/lib/domain";
+
+const catalog = [
+  { slug: "plaquinha-google", name: "Plaquinha Google", kind: "plaquinha", benefits: ["Mais avaliações no Google"] },
+  { slug: "plaquinha-cardapio", name: "Plaquinha Cardápio", kind: "plaquinha", benefits: ["Cardápio no celular do cliente."] },
+  { slug: "plaquinha-pix", name: "Plaquinha Pix", kind: "plaquinha", benefits: [] },
+  { slug: "cartao-whatsapp", name: "Cartão WhatsApp", kind: "cartao", benefits: [] },
+];
+
+describe("análise e mensagem sem IA", () => {
+  it("pontua pelo segmento e pelos dados públicos da empresa", () => {
+    const full = qualifyByRules(
+      { name: "Cantina", segment: "Restaurantes", city: "Nova Friburgo", phone: "(22) 98160-5225", website: "https://cantina.example", instagram: "https://instagram.com/cantina", rating: 4.5, reviews_count: 120 },
+      catalog,
+      [],
+    );
+    expect(full.score).toBe(100);
+    expect(full.potential).toBe("alto");
+    expect(full.recommended_products).toEqual(["plaquinha-cardapio", "plaquinha-google", "plaquinha-pix"]);
+
+    const bare = qualifyByRules(
+      { name: "Contábil", segment: "Escritórios", city: null, phone: null, website: null, instagram: null, rating: null, reviews_count: null },
+      catalog,
+      [],
+    );
+    expect(bare.score).toBe(22);
+    expect(bare.potential).toBe("baixo");
+    expect(bare.recommended_products[0]).toBe("cartao-whatsapp");
+    expect(bare.next_action).toMatch(/telefone/);
+  });
+
+  it("coloca os produtos prioritários na frente", () => {
+    const q = qualifyByRules(
+      { name: "Cantina", segment: "Restaurantes", city: null, phone: null, website: null, instagram: null, rating: null, reviews_count: null },
+      catalog,
+      ["plaquinha-pix"],
+    );
+    expect(q.recommended_products[0]).toBe("plaquinha-pix");
+  });
+
+  it("a mensagem pronta identifica o remetente, cita o produto e oferece a saída", () => {
+    const body = templateMessage({
+      company: { name: "Cantina", city: "Nova Friburgo" },
+      product: catalog[1] ?? null,
+      senderPerson: "Cássio Domingos",
+      senderName: "PlacaSmartNF",
+    });
+    const text = ensureCompliantMessage(body, "PlacaSmartNF");
+    expect(text).toContain("Cássio Domingos, da PlacaSmartNF");
+    expect(text).toContain("Plaquinha Cardápio");
+    expect(text).toContain("SAIR");
+  });
+});

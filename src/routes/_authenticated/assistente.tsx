@@ -1,16 +1,18 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Bot, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/app/ui-bits";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useSettings } from "@/hooks/use-team";
 import { supabase } from "@/integrations/supabase/client";
 import { askConsultant } from "@/lib/prospecting.functions";
 import { cn } from "@/lib/utils";
@@ -30,6 +32,8 @@ const SUGGESTIONS = [
 
 function Assistant() {
   const ask = useServerFn(askConsultant);
+  const settings = useSettings();
+  const aiOff = settings.data ? !settings.data.use_ai : false;
   const [leadId, setLeadId] = useState(NONE);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
@@ -61,7 +65,7 @@ function Assistant() {
 
   const send = (content: string) => {
     const clean = content.trim();
-    if (!clean || mutation.isPending) return;
+    if (!clean || mutation.isPending || aiOff) return;
     const next: Turn[] = [...turns, { role: "user", content: clean }];
     setTurns(next);
     setText("");
@@ -74,6 +78,18 @@ function Assistant() {
         title="Prospecção IA"
         description="Consultor comercial da PlacaSmartNF: tira dúvidas, sugere abordagens e o próximo passo de cada venda."
       />
+      {aiOff ? (
+        <Alert className="mb-4">
+          <AlertDescription>
+            O consultor usa inteligência artificial, que está desligada para não gastar créditos. A busca de empresas,
+            a análise dos leads e as mensagens funcionam sem ela. Um administrador pode ligá-la em{" "}
+            <Link to="/automacoes" className="font-medium text-primary underline">
+              Automações
+            </Link>
+            .
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <div className="mb-4 max-w-md space-y-1.5">
         <Label htmlFor="lead">Conversar sobre um lead (opcional)</Label>
         <Select
@@ -106,7 +122,7 @@ function Assistant() {
                 <p className="mt-3 text-sm text-muted-foreground">Pergunte algo ou comece por uma sugestão:</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   {SUGGESTIONS.map((s) => (
-                    <Button key={s} variant="outline" size="sm" className="h-auto whitespace-normal py-2 text-left" onClick={() => send(s)}>
+                    <Button key={s} variant="outline" size="sm" className="h-auto whitespace-normal py-2 text-left" disabled={aiOff} onClick={() => send(s)}>
                       {s}
                     </Button>
                   ))}
@@ -141,6 +157,7 @@ function Assistant() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Escreva sua pergunta"
+              disabled={aiOff}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
@@ -148,7 +165,7 @@ function Assistant() {
                 }
               }}
             />
-            <Button type="submit" disabled={!text.trim() || mutation.isPending}>
+            <Button type="submit" disabled={!text.trim() || mutation.isPending || aiOff}>
               <Send /> Enviar
             </Button>
           </form>

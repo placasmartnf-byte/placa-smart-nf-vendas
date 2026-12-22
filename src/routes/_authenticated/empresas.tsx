@@ -78,7 +78,7 @@ function FindCompanies() {
         toast.success(
           `${found} empresa(s) encontrada(s): ${added} nova(s) e ${updated} já cadastrada(s), com dados atualizados.`,
         );
-      if (limited) toast.warning("A busca parou no limite diário de consultas ao Google.");
+      if (limited) toast.warning("A busca parou no limite diário de buscas.");
       setPage(0);
       await Promise.all(
         ["companies", "leads", "dashboard"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
@@ -97,7 +97,7 @@ function FindCompanies() {
     <>
       <PageHeader
         title="Encontrar Empresas"
-        description="Busca dados públicos de empresas no Google. Empresas já cadastradas não são duplicadas."
+        description="Busca gratuita de dados públicos de empresas no OpenStreetMap. Empresas já cadastradas não são duplicadas."
       />
 
       {paused ? (
@@ -185,6 +185,13 @@ function FindCompanies() {
               </Button>
             </div>
           </form>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Dados ©{" "}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
+              colaboradores do OpenStreetMap
+            </a>
+            . A busca não traz avaliações e mostra primeiro as empresas com telefone.
+          </p>
         </CardContent>
       </Card>
 
@@ -243,7 +250,7 @@ function FindCompanies() {
                         <div className="flex flex-col gap-0.5 text-xs">
                           {c.maps_url ? (
                             <a href={c.maps_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-                              Google Maps <ExternalLink className="size-3" />
+                              Ver no mapa <ExternalLink className="size-3" />
                             </a>
                           ) : null}
                           {c.website ? (

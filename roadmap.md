@@ -1,6 +1,6 @@
 # Roadmap — PlacaSmartNF Sales IA
 
-Feito: login por convite, busca de empresas (Google Places), qualificação por IA, leads com filtros/listas/exportação CSV, mensagens de WhatsApp com aprovação, lista de bloqueio, CRM em quadro, consultor de IA, catálogo de produtos, painel, automações (regras, limites, pausa, registro de atividades).
+Feito: login por convite, busca gratuita de empresas (OpenStreetMap), análise de leads por regras (IA opcional), leads com filtros/listas/exportação CSV, mensagens de WhatsApp com aprovação, lista de bloqueio, CRM em quadro, consultor de IA, catálogo de produtos, painel, automações (regras, limites, pausa, registro de atividades).
 
 Em aberto:
 - Propostas comerciais em PDF.
